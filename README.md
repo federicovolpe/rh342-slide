@@ -1,5 +1,5 @@
-# RH342 — mappe e schemi animati
+# RH342 — mappa e schemi animati
 
-Repository per le mappe interattive e gli schemi animati (HTML) del corso **RH342**.
+Corso **RH342** (Diagnostica e troubleshooting RHEL): una mappa interattiva (10 capitoli, 35 scene) e 35 schemi animati, solo HTML.
 
-Al momento vuota: il materiale verrà aggiunto qui. Solo file HTML, nessun manuale o materiale ufficiale Red Hat.
+Pubblicati su GitHub Pages: https://federicovolpe.github.io/rh342-slide/

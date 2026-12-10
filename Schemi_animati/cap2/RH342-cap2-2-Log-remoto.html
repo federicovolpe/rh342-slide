@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Configurare il log remoto</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#14171B; --stage:#181B20; --card:#1F2329; --code:#101317; --line:#3A3D42;
+  --fg:#ECEFF3; --fg2:#C9CDD3; --grey:#A9AEB5;
+  --red:#EE0000; --green:#5BC25B; --amber:#F2A33A; --blue:#4DA3FF; --redt:#FF5C5C;
+  --sans:"Red Hat Text","Red Hat Display","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Source Code Pro","SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.4}
+.wrap{max-width:1180px;margin:0 auto;
+  padding-block:14px 18px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));}
+.kicker{display:flex;align-items:center;gap:10px;color:var(--grey);font-size:14px;letter-spacing:.02em}
+.kicker .dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
+h1{margin:4px 0 10px;font-size:clamp(20px,3.2vw,30px);font-weight:700;line-height:1.2;min-height:1.2em}
+h1 .n{color:var(--red);margin-right:.35em}
+.stage{background:var(--stage);border:1px solid var(--line);border-radius:16px;padding:6px;overflow:hidden}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--sans)}
+svg .mono{font-family:var(--mono)}
+.cap{margin:12px auto 6px;text-align:center;font-size:clamp(16px,2.3vw,22px);font-weight:600;min-height:1.5em;
+  transition:opacity .35s ease}
+.cap.fade{opacity:0}
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;margin-top:6px}
+.btn{font:inherit;font-size:15px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:8px 14px;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--grey)}
+.btn:focus-visible,.sdot:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.steps{display:flex;gap:6px;align-items:center}
+.steps i{display:block;width:22px;height:6px;border-radius:3px;background:var(--line);transition:background .3s}
+.steps i.done{background:var(--grey)}
+.steps i.cur{background:var(--red)}
+.scenes{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.sdot{font:inherit;font-size:14px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);
+  background:var(--card);color:var(--grey);cursor:pointer}
+.sdot[aria-current="step"]{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+footer{margin-top:14px;text-align:center;color:var(--grey);font-size:12.5px}
+kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+
+/* ---- motore dei passi ---- */
+.scene{display:none}
+.scene.cur{display:inline}
+.st{transition:opacity .55s ease, transform .8s cubic-bezier(.4,0,.2,1), filter .4s}
+.st.dim{opacity:.25}
+.st.off{opacity:0;pointer-events:none}
+.ar:not(.dsh) .ln{stroke-dasharray:1;stroke-dashoffset:0;transition:stroke-dashoffset .8s ease}
+.ar.off:not(.dsh) .ln{stroke-dashoffset:1}
+.ar .hd{transition:opacity .3s ease .55s}
+.ar.off .hd{opacity:0;transition-delay:0s}
+.ar.dsh.on .ln{animation:march 1s linear infinite}
+.pk{transition:opacity .3s ease, transform 1.1s cubic-bezier(.45,0,.25,1)}
+.hl{filter:drop-shadow(0 0 9px rgba(242,163,58,.7))}
+.hl > .frame{stroke:var(--amber);stroke-width:3.5;animation:pulse 1.1s ease-in-out 3}
+.hl image[data-i="ricarica"]{transform-box:fill-box;transform-origin:center;animation:spin 1.1s linear 2}
+.track{fill:#3A3D42;stroke:var(--line);transition:fill .5s ease}
+.track.is-on{fill:var(--green)}
+.knob{fill:#fff}
+.notr .st,.notr .st *{transition:none!important}
+@keyframes pulse{50%{stroke-opacity:.35}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes march{to{stroke-dashoffset:-28}}
+@media (prefers-reduced-motion: reduce){
+  .st,.st *,.cap{transition:none!important;animation:none!important}
+}
+@media (max-width:520px){
+  .btn{padding:7px 10px;font-size:14px}
+  .steps i{width:14px}
+  .hint{display:none}
+}
+.rot{display:none;margin:8px 0 0;text-align:center;color:var(--amber);font-size:13px}
+@media (max-width:520px) and (orientation:portrait){.rot{display:block}.stage{padding:2px}}
+/*vita-schemi*/
+@keyframes vbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes vflow{to{stroke-dashoffset:var(--vper)}}
+.scene.cur .st.on image.ic{animation:vbob 4.4s ease-in-out infinite}
+.scene.cur .st.on image.ic:nth-of-type(2n){animation-duration:5.2s;animation-delay:-1.7s}
+.scene.cur .st.on image.ic:nth-of-type(3n){animation-duration:3.9s;animation-delay:-.8s}
+.hl > .frame{animation:pulse 1.8s ease-in-out infinite}
+.flow{opacity:0;transition:opacity .5s ease 1s;pointer-events:none}
+.ar.on .flow{opacity:.9;animation:vflow 1.6s linear infinite}
+@media (prefers-reduced-motion: reduce){.scene.cur .st.on image.ic,.hl > .frame,.ar.on .flow{animation:none!important}.flow{display:none}}
+/*miniature-schemi*/
+#auto,footer{display:none!important}
+.wrap{max-width:none;padding-block:8px 8px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+h1{margin:2px 0 6px}
+.stage{padding:4px}
+.stage svg{width:min(100%,max(560px,calc((100vh - 255px) * 1.852)));margin:0 auto}
+.cap{margin:6px auto 2px;min-height:1.3em}
+.ctrl{margin-top:2px;gap:6px 14px}
+.scenes{margin-top:6px}
+.sdot{width:30px;height:30px}
+.ctrl{align-items:center}
+.thumb{font:inherit;background:none;border:0;padding:0;cursor:pointer;opacity:.7;transition:opacity .2s;width:clamp(110px,9vw,150px);flex:none}
+.thumb:hover,.thumb:focus-visible{opacity:1}
+.thumb:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:10px}
+.thumb[hidden]{display:block!important;visibility:hidden}
+.thumb .tv{display:block;background:var(--stage);border:1px solid var(--line);border-radius:8px;padding:2px;overflow:hidden}
+.thumb svg{display:block;width:100%;height:auto;pointer-events:none}
+.thumb svg *{animation:none!important;transition:none!important}
+.ctrl .tp{order:-2}.ctrl .tn{order:2}
+@media (max-width:700px){.ctrl .tp{order:5}.ctrl .tn{order:6}.thumb{width:40vw}}
+/*evidenzia-comandi*/
+.cm-bin{fill:#C792EA!important;font-weight:700}
+.cm-sub{fill:#7EE787!important;font-weight:700}
+.cm-opt{fill:#4DC4FF!important}
+.cm-arg{fill:#FFD479!important}
+.cm-dim{fill:#7D838C!important}
+</style>
+
+</head><body>
+<main class="wrap">
+  <div class="kicker"><span class="dot"></span>RH342 · 2.2 · Log remoto</div>
+  <h1 id="title"><span class="n" id="snum">1</span><span id="stitle"></span></h1>
+  <div class="stage">
+    <svg id="svg" viewBox="0 0 1000 540" role="img" aria-labelledby="title cap">
+<g class="scene" data-scene="1"><g class="st " data-f="1" data-t="1" data-delay="0"><rect class="frame" x="60" y="100" width="230" height="150" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="151.9" y="114" width="46.1" height="52"/><text x="175" y="190" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">server</text><text x="175" y="209" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">log locali</text></g><g class="st " data-f="1" data-t="1" data-delay="1.2"><circle cx="270" cy="112" r="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M259.7,101.7 L280.3,122.3 M280.3,101.7 L259.7,122.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g><g class="st " data-f="1" data-t="1" data-delay="0.4"><rect class="frame" x="700" y="100" width="240" height="150" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="796.9" y="114" width="46.1" height="52"/><text x="820" y="190" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">log host</text><text x="820" y="209" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">copia remota</text></g><g class="st ar" data-f="1" data-t="1" data-delay="0.6"><path class="ln" d="M295,170 L682,170" pathLength="1" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="695,170 682,162 682,178" fill="var(--green)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="1.1" data-trip="295,170>695,170"><rect class="" x="-22.2" y="-15" width="44.3" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">log</text></g><g class="st " data-f="1" data-t="1" data-delay="1.8"><text x="500" y="300" font-size="15" fill="var(--amber)" text-anchor="middle" font-weight="600">il disco si guasta: i log locali sono persi, la copia remota resta</text></g><g class="st " data-f="2" data-t="2" data-delay="0.0"><rect class="frame" x="72" y="123" width="96" height="34" rx="17" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="120" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">sett. 1</text></g><g class="st " data-f="2" data-t="2" data-delay="0.2"><rect class="frame" x="182" y="123" width="96" height="34" rx="17" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="230" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">sett. 2</text></g><g class="st " data-f="2" data-t="2" data-delay="0.4"><rect class="frame" x="292" y="123" width="96" height="34" rx="17" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="340" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">sett. 3</text></g><g class="st " data-f="2" data-t="2" data-delay="0.6000000000000001"><rect class="frame" x="402" y="123" width="96" height="34" rx="17" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="450" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">sett. 4</text></g><g class="st " data-f="2" data-t="2" data-delay="0.8"><rect class="frame" x="512" y="123" width="96" height="34" rx="17" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="560" y="144.3" font-size="12" fill="#FFB3B3" text-anchor="middle" font-weight="700">sett. 5</text></g><g class="st ar" data-f="2" data-t="2" data-delay="1.2"><path class="ln" d="M560,175 L560,202" pathLength="1" fill="none" stroke="var(--red)" stroke-width="3" stroke-linecap="round"/><polygon class="hd" points="560,215 568,202 552,202" fill="var(--red)"/></g><g class="st " data-f="2" data-t="2" data-delay="1.4"><text x="560" y="245" font-size="15" fill="var(--redt)" text-anchor="middle" font-weight="600">la quinta settimana cancella la più vecchia</text></g><g class="st " data-f="2" data-t="2" data-delay="1.8"><rect class="frame" x="330" y="300" width="340" height="130" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="482.9" y="314" width="34.1" height="44"/><text x="500" y="382" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">trend mensili</text><text x="500" y="401" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">persi in locale</text></g><g class="st " data-f="3" data-t="3" data-delay="0"><rect class="frame" x="60" y="100" width="330" height="160" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="200.2" y="114" width="49.7" height="56"/><text x="225" y="194" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">log host</text><text x="225" y="213" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">archivi ampi</text></g><g class="st " data-f="3" data-t="3" data-delay="0.5"><rect class="frame" x="600" y="100" width="330" height="160" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="740.1" y="114" width="49.7" height="56"/><text x="765" y="194" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">rotazione locale</text><text x="765" y="213" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">invariata</text></g><g class="st " data-f="3" data-t="3" data-delay="1.2"><rect class="frame" x="290" y="311" width="420" height="38" rx="19" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="336.1" font-size="17" fill="#CDEBCD" text-anchor="middle" font-weight="700">anche un backup</text></g><g class="st " data-f="4" data-t="4" data-delay="0.0"><rect class="frame" x="37" y="182" width="106" height="36" rx="18" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="90" y="205" font-size="14" fill="#FFB3B3" text-anchor="middle" font-weight="700">emerg</text></g><g class="st " data-f="4" data-t="4" data-delay="0.2"><rect class="frame" x="154" y="182" width="106" height="36" rx="18" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="207" y="205" font-size="14" fill="#FFB3B3" text-anchor="middle" font-weight="700">alert</text></g><g class="st " data-f="4" data-t="4" data-delay="0.4"><rect class="frame" x="271" y="182" width="106" height="36" rx="18" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="324" y="205" font-size="14" fill="#FFB3B3" text-anchor="middle" font-weight="700">crit</text></g><g class="st " data-f="4" data-t="4" data-delay="0.6000000000000001"><rect class="frame" x="388" y="182" width="106" height="36" rx="18" fill="#2D2411" stroke="var(--amber)" stroke-width="2"/><text x="441" y="205" font-size="14" fill="#FFD9A0" text-anchor="middle" font-weight="700">err</text></g><g class="st " data-f="4" data-t="4" data-delay="0.8"><rect class="frame" x="505" y="182" width="106" height="36" rx="18" fill="#2D2411" stroke="var(--amber)" stroke-width="2"/><text x="558" y="205" font-size="14" fill="#FFD9A0" text-anchor="middle" font-weight="700">warning</text></g><g class="st " data-f="4" data-t="4" data-delay="1.0"><rect class="frame" x="622" y="182" width="106" height="36" rx="18" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="675" y="205" font-size="14" fill="#CFE4FF" text-anchor="middle" font-weight="700">notice</text></g><g class="st " data-f="4" data-t="4" data-delay="1.2000000000000002"><rect class="frame" x="739" y="182" width="106" height="36" rx="18" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="792" y="205" font-size="14" fill="#CFE4FF" text-anchor="middle" font-weight="700">info</text></g><g class="st " data-f="4" data-t="4" data-delay="1.4000000000000001"><rect class="frame" x="856" y="182" width="106" height="36" rx="18" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="909" y="205" font-size="14" fill="#CFE4FF" text-anchor="middle" font-weight="700">debug</text></g><g class="st " data-f="4" data-t="99" data-delay="0"><image class="ic" data-i="ghr" x="37" y="107" width="46" height="46"/></g><g class="st ar" data-f="4" data-t="4" data-delay="0.2"><path class="ln" d="M90,130 L887,130" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linecap="round"/><polygon class="hd" points="900,130 887,122 887,138" fill="var(--blue)"/></g><g class="st " data-f="4" data-t="4" data-delay="1.5"><text x="500" y="110" font-size="14" fill="var(--grey)" text-anchor="middle" font-weight="600">gravità crescente verso sinistra</text></g><g class="st " data-f="4" data-t="4" data-delay="1.8"><text x="500" y="300" font-size="15" fill="var(--grey)" text-anchor="middle" font-weight="600">facility.severity → rsyslogd → file</text></g></g>
+<g class="scene" data-scene="2"><g class="st " data-f="1" data-t="99" data-delay="0"><rect class="frame" x="20" y="90" width="170" height="110" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="87.2" y="104" width="35.5" height="40"/><text x="105" y="168" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverb</text></g><g class="st " data-f="1" data-t="99" data-delay="0"><rect class="frame" x="20" y="220" width="170" height="110" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="87.2" y="234" width="35.5" height="40"/><text x="105" y="298" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverc</text></g><g class="st " data-f="1" data-t="99" data-delay="0"><rect class="frame" x="20" y="350" width="170" height="110" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="87.2" y="364" width="35.5" height="40"/><text x="105" y="428" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverd</text></g><g class="st " data-f="1" data-t="99" data-delay="0"><rect class="frame" x="700" y="150" width="270" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="log" x="810.5" y="164" width="49" height="56"/><text x="835" y="244" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">log host</text><text x="835" y="263" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">rsyslog · :514</text></g><g class="st ar" data-f="1" data-t="1" data-delay="0.3"><path class="ln" d="M195,145 L682.1,198.6" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="695,200 683,190.6 681.2,206.5" fill="var(--blue)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="0.8" data-trip="195,145>695,200"><rect class="" x="-21.2" y="-15" width="42.5" height="30" rx="15" fill="var(--blue)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="11" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">log</text></g><g class="st ar" data-f="1" data-t="1" data-delay="0.7"><path class="ln" d="M195,275 L682.1,221.4" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="695,220 681.2,213.5 683,229.4" fill="var(--blue)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="1.2" data-trip="195,275>695,220"><rect class="" x="-21.2" y="-15" width="42.5" height="30" rx="15" fill="var(--blue)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="11" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">log</text></g><g class="st ar" data-f="1" data-t="1" data-delay="1.1"><path class="ln" d="M195,405 L682.7,244.1" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="695,240 680.1,236.5 685.2,251.7" fill="var(--blue)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="1.6" data-trip="195,405>695,240"><rect class="" x="-21.2" y="-15" width="42.5" height="30" rx="15" fill="var(--blue)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="11" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">log</text></g><g class="st " data-f="1" data-t="1" data-delay="1.2"><rect class="" x="230" y="395" width="450" height="55" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="1" data-t="1" data-delay="1.4"><text x="244" y="417.5" font-size="11" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">module(load="imudp")  input(type="imudp" port="514")</text></g><g class="st " data-f="1" data-t="1" data-delay="1.65"><text x="244" y="434" font-size="11" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">module(load="imtcp")  input(type="imtcp" port="514")</text></g><g class="st " data-f="2" data-t="2" data-delay="0"><rect class="frame" x="270" y="422" width="220" height="36" rx="18" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="380" y="445" font-size="14" fill="#CDEBCD" text-anchor="middle" font-weight="700">TCP: più affidabile</text></g><g class="st " data-f="2" data-t="2" data-delay="0.3"><rect class="frame" x="510" y="422" width="220" height="36" rx="18" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="620" y="445" font-size="14" fill="#CFE4FF" text-anchor="middle" font-weight="700">UDP: più compatibile</text></g><g class="st " data-f="3" data-t="3" data-delay="0.2"><rect class="frame" x="150" y="160" width="700" height="80" rx="40" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="500" y="206.1" font-size="17" fill="#FFB3B3" text-anchor="middle" font-weight="700">serverb · serverc · serverd → stesso file messages</text></g><g class="st " data-f="3" data-t="3" data-delay="0.8"><text x="500" y="260" font-size="15" fill="var(--redt)" text-anchor="middle" font-weight="600">i messaggi si mescolano</text></g><g class="st " data-f="3" data-t="3" data-delay="0.4"><rect class="frame" x="60" y="300" width="270" height="120" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="181.1" y="314" width="27.9" height="36"/><text x="195" y="374" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverb</text><text x="195" y="393" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">host diversi</text></g><g class="st " data-f="3" data-t="3" data-delay="0.7"><rect class="frame" x="370" y="300" width="270" height="120" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="491.1" y="314" width="27.9" height="36"/><text x="505" y="374" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverc</text><text x="505" y="393" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">host diversi</text></g><g class="st " data-f="3" data-t="3" data-delay="1.0"><rect class="frame" x="680" y="300" width="270" height="120" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="801" y="314" width="27.9" height="36"/><text x="815" y="374" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">serverd</text><text x="815" y="393" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">host diversi</text></g><g class="st " data-f="4" data-t="4" data-delay="0"><rect class="" x="40" y="90" width="920" height="61" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="4" data-t="4" data-delay="0.2"><text x="54" y="115.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">template(name="HostTemplate" type="string"</text></g><g class="st " data-f="4" data-t="4" data-delay="0.45"><text x="54" y="135" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">  string="/var/log/loghost/%HOSTNAME%/%syslogfacility-text%.log")</text></g><g class="st " data-f="4" data-t="4" data-delay="0.8"><rect class="frame" x="50" y="250" width="280" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="folder" x="163.1" y="264" width="53.7" height="44"/><text x="190" y="329" font-size="11" fill="var(--fg)" text-anchor="middle" font-weight="700">/var/log/loghost/serverb</text><text x="190" y="347" font-size="10" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cron.log · mail.log…</text></g><g class="st " data-f="4" data-t="4" data-delay="1.2000000000000002"><rect class="frame" x="360" y="250" width="280" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="folder" x="473.1" y="264" width="53.7" height="44"/><text x="500" y="329" font-size="11" fill="var(--fg)" text-anchor="middle" font-weight="700">/var/log/loghost/serverc</text><text x="500" y="347" font-size="10" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cron.log · mail.log…</text></g><g class="st " data-f="4" data-t="4" data-delay="1.6"><rect class="frame" x="670" y="250" width="280" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="folder" x="783.1" y="264" width="53.7" height="44"/><text x="810" y="329" font-size="11" fill="var(--fg)" text-anchor="middle" font-weight="700">/var/log/loghost/serverd</text><text x="810" y="347" font-size="10" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cron.log · mail.log…</text></g><g class="st " data-f="5" data-t="5" data-delay="0"><rect class="" x="40" y="100" width="920" height="80.5" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="5" data-t="5" data-delay="0.2"><text x="54" y="125.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">cron.* action(type="omfile" DynaFile="HostTemplate")</text></g><g class="st " data-f="5" data-t="5" data-delay="0.45"><text x="54" y="145" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># systemctl restart rsyslog</text></g><g class="st " data-f="5" data-t="5" data-delay="0.7"><text x="54" y="164.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># firewall-cmd --add-port=514/tcp --add-port=514/udp --permanent --reload</text></g><g class="st " data-f="6" data-t="6" data-delay="0"><rect class="" x="40" y="100" width="920" height="43" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="6" data-t="6" data-delay="0.2"><text x="54" y="127" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">/etc/logrotate.d/syslog:  + /var/log/loghost/*/*.log</text></g><g class="st " data-f="6" data-t="6" data-delay="0.6"><rect class="frame" x="330" y="250" width="340" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="folder" x="473.1" y="264" width="53.7" height="44"/><text x="500" y="332" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">/var/log/loghost/*/*.log</text><text x="500" y="351" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">ora nella rotazione</text></g><g class="st " data-f="6" data-t="6" data-delay="1.2"><circle cx="650" cy="265" r="18" fill="#17291A" stroke="var(--green)" stroke-width="2.5"/><path d="M641,265.4 L647.8,272.6 L659.4,257.8" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g class="scene" data-scene="3"><g class="st " data-f="1" data-t="3" data-delay="0"><rect class="frame" x="30" y="100" width="220" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="117.8" y="114" width="44.4" height="50"/><text x="140" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">origine</text><text x="140" y="207" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">rsyslog.conf</text></g><g class="st " data-f="1" data-t="3" data-delay="0"><rect class="frame" x="730" y="100" width="230" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="822.8" y="114" width="44.4" height="50"/><text x="845" y="185" font-size="11" fill="var(--fg)" text-anchor="middle" font-weight="700">loghost.example.com</text></g><g class="st " data-f="1" data-t="1" data-delay="0"><rect class="" x="30" y="300" width="940" height="58" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="1" data-t="1" data-delay="0.2"><text x="44" y="324" font-size="12" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">*.info  action(type="omfwd" target="loghost.example.com" port="514" protocol="udp")</text></g><g class="st " data-f="1" data-t="1" data-delay="0.45"><text x="44" y="342" font-size="12" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">*.*  action(type="omfwd" … protocol="tcp")</text></g><g class="st ar" data-f="1" data-t="1" data-delay="0.4"><path class="ln" d="M255,170 L712,170" pathLength="1" fill="none" stroke="var(--amber)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="725,170 712,162 712,178" fill="var(--amber)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="0.9" data-trip="255,170>725,170"><rect class="" x="-29.6" y="-15" width="59.2" height="30" rx="15" fill="var(--amber)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">info+</text></g><g class="st " data-f="2" data-t="2" data-delay="0"><rect class="" x="30" y="300" width="940" height="64" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="2" data-t="2" data-delay="0.2"><text x="44" y="327" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># systemctl restart rsyslog</text></g><g class="st " data-f="2" data-t="2" data-delay="0.45"><text x="44" y="348" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">$ logger "messaggio di prova"</text></g><g class="st ar" data-f="2" data-t="2" data-delay="0.5"><path class="ln" d="M255,170 L712,170" pathLength="1" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="725,170 712,162 712,178" fill="var(--green)"/></g><g class="st pk vanish" data-f="2" data-t="2" data-delay="1.0" data-trip="255,170>725,170"><rect class="" x="-29.6" y="-15" width="59.2" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">prova</text></g><g class="st " data-f="2" data-t="2" data-delay="1.6"><circle cx="930" cy="115" r="20" fill="#17291A" stroke="var(--green)" stroke-width="2.5"/><path d="M920,115.4 L927.6,123.4 L940.4,107" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="st " data-f="2" data-t="2" data-delay="0"><rect class="frame" x="730" y="100" width="230" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="822.8" y="114" width="44.4" height="50"/><text x="845" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">loghost</text><text x="845" y="207" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">ritenzione scelta</text></g><g class="st " data-f="3" data-t="3" data-delay="0.6"><circle cx="230" cy="115" r="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M219.7,104.7 L240.3,125.3 M240.3,104.7 L219.7,125.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g><g class="st ar" data-f="3" data-t="3" data-delay="0.6"><path class="ln" d="M255,170 L712,170" pathLength="1" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="725,170 712,162 712,178" fill="var(--green)"/></g><g class="st pk vanish" data-f="3" data-t="3" data-delay="1.1" data-trip="255,170>725,170"><rect class="" x="-29.6" y="-15" width="59.2" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">copia</text></g><g class="st " data-f="3" data-t="3" data-delay="1.4"><text x="500" y="300" font-size="15" fill="var(--amber)" text-anchor="middle" font-weight="600">guasto catastrofico locale: la copia remota resta</text></g><g class="st " data-f="4" data-t="5" data-delay="0"><rect class="frame" x="30" y="100" width="240" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="srv" x="127.8" y="114" width="44.4" height="50"/><text x="150" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">origine</text><text x="150" y="206" font-size="10" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">journalctl -o export</text></g><g class="st " data-f="4" data-t="5" data-delay="0"><rect class="frame" x="730" y="100" width="230" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="log" x="823.1" y="114" width="43.8" height="50"/><text x="845" y="186" font-size="12" fill="var(--fg)" text-anchor="middle" font-weight="700">loghost</text><text x="845" y="203" font-size="9" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">/var/log/journal/remote/</text></g><g class="st ar" data-f="4" data-t="4" data-delay="0.4"><path class="ln" d="M275,170 L712,170" pathLength="1" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="725,170 712,162 712,178" fill="var(--green)"/></g><g class="st pk vanish" data-f="4" data-t="4" data-delay="0.9" data-trip="275,170>725,170"><rect class="" x="-65.6" y="-15" width="131.1" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="11" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">.journal (rsync)</text></g><g class="st " data-f="5" data-t="5" data-delay="0"><rect class="" x="30" y="300" width="940" height="43" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="5" data-t="5" data-delay="0.2"><text x="44" y="327" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">$ tlog-play -r journal -M TLOG_REC=&lt;id host&gt;</text></g><g class="st ar" data-f="5" data-t="5" data-delay="0.4"><path class="ln" d="M725,190 L288,190" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="275,190 288,198 288,182" fill="var(--blue)"/></g><g class="st pk vanish" data-f="5" data-t="5" data-delay="0.9" data-trip="725,190>275,190"><rect class="" x="-40.8" y="-15" width="81.5" height="30" rx="15" fill="var(--blue)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">sessione</text></g><g class="st " data-f="6" data-t="6" data-delay="0.0"><rect class="frame" x="240" y="79" width="520" height="42" rx="21" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="105.8" font-size="16" fill="#CDEBCD" text-anchor="middle" font-weight="700">ricezione TCP</text></g><g class="st " data-f="6" data-t="6" data-delay="0.3"><rect class="frame" x="240" y="139" width="520" height="42" rx="21" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="165.8" font-size="16" fill="#CDEBCD" text-anchor="middle" font-weight="700">template per host e facility</text></g><g class="st " data-f="6" data-t="6" data-delay="0.6"><rect class="frame" x="240" y="199" width="520" height="42" rx="21" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="225.8" font-size="16" fill="#CDEBCD" text-anchor="middle" font-weight="700">porta 514/TCP aperta</text></g><g class="st " data-f="6" data-t="6" data-delay="0.8999999999999999"><rect class="frame" x="240" y="259" width="520" height="42" rx="21" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="285.8" font-size="16" fill="#CDEBCD" text-anchor="middle" font-weight="700">rotazione aggiornata</text></g></g>
+</svg>
+  </div>
+  <p class="rot">↻ gira il telefono in orizzontale per vedere meglio lo schema</p>
+  <p class="cap" id="cap" aria-live="polite"></p>
+  <div class="ctrl">
+    <button class="btn" id="prev" type="button" aria-label="Passo precedente">◀ Indietro</button>
+    <div class="steps" id="steps" aria-hidden="true"></div>
+    <button class="btn primary" id="next" type="button" aria-label="Passo successivo">Avanti ▶</button>
+    <button class="btn" id="auto" type="button" aria-pressed="true">Pausa</button>
+  </div>
+  <nav class="scenes" id="scenes" aria-label="Scene"></nav>
+  <footer>RH342 · cap. 2 · 2.2 (appunti Lezione 1, manuale RH342 RHEL 8). Scenario ripreso dagli appunti: un disco si guasta e il sistema va giù prima di copiare i log locali; trend mensili che la rotazione locale cancella. Valori d'esempio: loghost.example.com, porta 514, directory /var/log/loghost, servera come log host. Nessun errore rilevato negli appunti.
+    <span class="hint"> · <kbd>←</kbd> <kbd>→</kbd> per i passi</span></footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var META = [{"title": "Perché centralizzare i log", "caps": ["Se un disco si guasta prima di copiare i log locali, si perde proprio ciò che serve a capire: il log remoto è un'assicurazione", "La rotazione standard (settimanale, quattro rotazioni) va bene in locale ma cancella i trend mensili", "Sul log host archivi ampi senza toccare la rotazione locale: è anche un backup", "rsyslog smista ogni messaggio per facility e severity: emerg, alert, crit, err, warning, notice, info, debug"]}, {"title": "Configurare il log host", "caps": ["Serve configurazione su entrambi i lati. Sul log host si decommentano i moduli imudp o imtcp sulla porta 514", "TCP consegna in modo più affidabile; UDP è supportato da più sistemi e dispositivi di rete", "Senza template i messaggi di host diversi si mescolano negli stessi file", "Un template costruisce il nome del file da proprietà del messaggio: %HOSTNAME% e %syslogfacility-text%", "Una regola richiama il template; poi restart di rsyslog e firewall aperto sulla 514 (udp e tcp)", "I nuovi file non entrano nella rotazione: si aggiunge /var/log/loghost/*/*.log in /etc/logrotate.d/syslog"]}, {"title": "Inoltro, sessioni, esercizio", "caps": ["Sui sistemi di origine, un'action omfwd in /etc/rsyslog.conf inoltra i messaggi: info e superiori via UDP, oppure tutti via TCP", "Dopo restart di rsyslog un messaggio di prova con logger arriva sul server remoto", "Perché inoltrare se si scrive già in locale? La copia remota ha la ritenzione scelta e sopravvive a un guasto catastrofico", "Le sessioni registrate si esportano con journalctl -o export e si copiano con rsync in /var/log/journal/remote/ sul log host", "Riascolto sul log host: tlog-play -r journal -M TLOG_REC=<id host>", "Esercizio: servera come log host con ricezione TCP, template per host e per facility, porta 514/TCP e rotazione aggiornata"]}];
+  var ICONS = {"log": "data:image/png;base64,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", "doc": "data:image/png;base64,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", "folder": "data:image/png;base64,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", "srv": "data:image/png;base64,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", "ghr": "data:image/png;base64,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"};
+  var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var svg = document.getElementById("svg");
+  Array.prototype.forEach.call(svg.querySelectorAll("image[data-i]"), function(im){
+    var u = ICONS[im.getAttribute("data-i")];
+    if (u) { im.setAttribute("href", u); }
+  });
+  var scenes = Array.prototype.slice.call(svg.querySelectorAll(".scene"));
+  var N = scenes.length;
+  var sc = 1, st = 1, auto = false, timer = null;
+
+  function inr(spec, n){
+    if (!spec) return false;
+    return spec.split(",").some(function(p){
+      p = p.trim(); if (!p) return false;
+      if (p.indexOf("-") >= 0){
+        var a = p.split("-"); var lo = +a[0]; var hi = a[1] === "" ? 999 : +a[1];
+        return n >= lo && n <= hi;
+      }
+      return n === +p;
+    });
+  }
+  function posAt(spec, n){
+    var best = null;
+    spec.split(";").forEach(function(p){
+      var kv = p.split(":"); if (+kv[0] <= n) best = kv[1];
+    });
+    if (!best) best = spec.split(";")[0].split(":")[1];
+    var xy = best.split(","); return "translate(" + xy[0] + "px," + xy[1] + "px)";
+  }
+  function trip(el){
+    var parts = el.getAttribute("data-trip").split(">");
+    var a = parts[0].split(","), b = parts[1].split(",");
+    var ta = "translate(" + a[0] + "px," + a[1] + "px)", tb = "translate(" + b[0] + "px," + b[1] + "px)";
+    if (RM){ el.style.transform = tb; return; }
+    var d = el.getAttribute("data-delay") || "0";
+    el.style.transition = "none"; el.style.transform = ta;
+    void el.getBoundingClientRect();
+    el.style.transition = ""; el.style.transitionDelay = d + "s";
+    el.style.transform = tb;
+    if (el.classList.contains("vanish")) el._vt = setTimeout(function(){ el.style.opacity = "0"; }, (1.15 + (+d)) * 1000);
+  }
+  function count(el, run, on){
+    var ab = el.getAttribute("data-count").split(">"), a = +ab[0], b = +ab[1];
+    var tx = el.querySelector("text.cnt"), suf = el.getAttribute("data-suf") || "";
+    function show(v){ tx.textContent = Math.round(v).toLocaleString("it-IT") + suf; }
+    if (el._ct) { clearInterval(el._ct); el._ct = null; }
+    if (!run || RM) { show(on ? b : a); return; }
+    var t0 = null, d = (+(el.getAttribute("data-delay") || 0)) * 1000, dur = 1800;
+    show(a);
+    var start = Date.now() + d;
+    el._ct = setInterval(function(){
+      var k = (Date.now() - start) / dur; if (k < 0) return;
+      if (k >= 1) { show(b); clearInterval(el._ct); el._ct = null; return; }
+      show(a + (b - a) * (1 - Math.pow(1 - k, 3)));
+    }, 40);
+  }
+  function apply(n, prevN){
+    var s = scenes[sc - 1];
+    Array.prototype.forEach.call(s.querySelectorAll(".st"), function(el){
+      var f = +el.getAttribute("data-f"), t = +el.getAttribute("data-t");
+      if (el._vt) { clearTimeout(el._vt); el._vt = null; }
+      if (el.classList.contains("vanish")) el.style.opacity = "";
+      var on = n >= f && n <= t;
+      var was = el.classList.contains("on");
+      el.classList.toggle("on", on); el.classList.toggle("off", !on);
+      var d = el.getAttribute("data-delay");
+      el.style.transitionDelay = (on && d && !was) ? d + "s" : "0s";
+      el.classList.toggle("hl", on && inr(el.getAttribute("data-hl"), n));
+      el.classList.toggle("dim", on && inr(el.getAttribute("data-dim"), n));
+      var p = el.getAttribute("data-pos");
+      if (p) el.style.transform = posAt(p, n);
+      if (el.hasAttribute("data-count")) count(el, on && n === f && n !== prevN, on);
+      if (el.hasAttribute("data-trip")){
+        if (on && n === f && n !== prevN) trip(el);
+        else if (!on) { /* resta nascosto */ }
+      }
+    });
+    Array.prototype.forEach.call(s.querySelectorAll("[data-on]"), function(el){
+      el.classList.toggle("is-on", inr(el.getAttribute("data-on"), n));
+    });
+  }
+  function nsteps(i){ return META[i - 1].caps.length; }
+  var capEl = document.getElementById("cap");
+  function setCap(txt){
+    if (RM){ capEl.textContent = txt; return; }
+    capEl.classList.add("fade");
+    setTimeout(function(){ capEl.textContent = txt; capEl.classList.remove("fade"); }, 180);
+  }
+  function ui(){
+    document.getElementById("snum").textContent = sc;
+    document.getElementById("stitle").textContent = META[sc - 1].title;
+    setCap(META[sc - 1].caps[st - 1]);
+    var sh = document.getElementById("steps"); sh.innerHTML = "";
+    for (var i = 1; i <= nsteps(sc); i++){
+      var b = document.createElement("i");
+      if (i < st) b.className = "done"; else if (i === st) b.className = "cur";
+      sh.appendChild(b);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".sdot"), function(b, i){
+      if (i + 1 === sc) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    });
+    var ab = document.getElementById("auto");
+    ab.textContent = auto ? "Pausa" : "▶ Auto";
+    ab.setAttribute("aria-pressed", auto ? "true" : "false");
+    try { history.replaceState(null, "", "#" + sc + "." + st); } catch(e) {}
+  }
+  function go(newSc, newSt){
+    var changed = newSc !== sc || !scenes[newSc - 1].classList.contains("cur");
+    var prevSt = changed ? 0 : st;
+    sc = newSc; st = newSt;
+    if (changed){
+      scenes.forEach(function(s, i){ s.classList.toggle("cur", i === sc - 1); });
+      var s = scenes[sc - 1];
+      s.classList.add("notr"); apply(0, -1);
+      void s.getBoundingClientRect();
+      s.classList.remove("notr");
+      // posizioni iniziali senza animazione
+      apply(st, 0);
+    } else {
+      apply(st, prevSt);
+    }
+    ui(); schedule();
+  }
+  function next(){
+    if (st < nsteps(sc)) go(sc, st + 1);
+    else if (sc < N) go(sc + 1, 1);
+    else { auto = false; ui(); schedule(); }
+  }
+  function prev(){
+    if (st > 1) go(sc, st - 1);
+    else if (sc > 1) go(sc - 1, nsteps(sc - 1));
+  }
+  function schedule(){
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!auto) return;
+    var last = st === nsteps(sc);
+    timer = setTimeout(next, last ? 4600 : 3400);
+  }
+  function stopAuto(){ auto = false; }
+  document.getElementById("next").addEventListener("click", function(){ stopAuto(); next(); });
+  document.getElementById("prev").addEventListener("click", function(){ stopAuto(); prev(); });
+  document.getElementById("auto").addEventListener("click", function(){
+    auto = !auto;
+    if (auto && sc === N && st === nsteps(N)) { go(1, 1); return; }
+    ui(); schedule();
+  });
+  var nav = document.getElementById("scenes");
+  META.forEach(function(m, i){
+    var b = document.createElement("button");
+    b.className = "sdot"; b.type = "button"; b.textContent = i + 1;
+    b.setAttribute("aria-label", "Scena " + (i + 1) + ": " + m.title);
+    b.title = m.title;
+    b.addEventListener("click", function(){ stopAuto(); go(i + 1, 1); });
+    nav.appendChild(b);
+  });
+  document.addEventListener("keydown", function(ev){
+    if (ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
+    if (ev.key === "ArrowRight" || ev.key === "PageDown"){ ev.preventDefault(); stopAuto(); next(); }
+    else if (ev.key === "ArrowLeft" || ev.key === "PageUp"){ ev.preventDefault(); stopAuto(); prev(); }
+    else if (ev.key === "Home"){ stopAuto(); go(1, 1); }
+  });
+  function fromHash(){
+    var m = /^#(\d+)(?:\.(\d+))?$/.exec(location.hash || "");
+    if (!m) return null;
+    var s = Math.min(Math.max(+m[1], 1), N);
+    var p = m[2] ? Math.min(Math.max(+m[2], 1), nsteps(s)) : 1;
+    return { s: s, p: p, explicit: !!m[2] };
+  }
+  var h = fromHash();
+  if (h && h.explicit) auto = false;
+  go(h ? h.s : 1, h ? h.p : 1);
+  window.addEventListener("hashchange", function(){
+    var x = fromHash(); if (!x) return;
+    if (x.s === sc && x.p === st) return;
+    stopAuto(); go(x.s, x.p);
+  });
+})();
+</script>
+
+<script>/*vita-schemi-js*/(function(){try{
+ if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+ var P = document.querySelectorAll("#svg .ar:not(.dsh) path.ln");
+ Array.prototype.forEach.call(P, function(p){
+  var L = p.getTotalLength(); if (!(L > 24)) return;
+  var c = p.cloneNode(false); c.setAttribute("class","flow"); c.removeAttribute("pathLength");
+  var gap = 30, dot = 0.1;
+  c.setAttribute("stroke","#fff"); c.setAttribute("stroke-width","5.5"); c.setAttribute("stroke-linecap","round");
+  c.setAttribute("stroke-dasharray", dot + " " + gap);
+  c.style.setProperty("--vper", "-" + (gap + dot) + "px");
+  p.parentNode.insertBefore(c, p.nextSibling);
+ });
+}catch(e){}})();</script>
+<script>/*miniature-schemi-js*/(function(){try{
+ var svg = document.getElementById("svg"), stage = document.querySelector(".stage");
+ var snum = document.getElementById("snum"), nav = document.getElementById("scenes");
+ if (!svg || !stage || !snum) return;
+ var scenes = Array.prototype.slice.call(svg.querySelectorAll(".scene")), N = scenes.length;
+ var ctrl = document.querySelector(".ctrl"); if (!ctrl) return;
+ function mk(cls){ var b = document.createElement("button"); b.type = "button"; b.className = "thumb " + cls; return b; }
+ var tp = mk("tp"), tn = mk("tn");
+ ctrl.insertBefore(tp, ctrl.firstChild); ctrl.appendChild(tn);
+ function posAt(spec, n){
+  var best = null;
+  spec.split(";").forEach(function(p){ var kv = p.split(":"); if (+kv[0] <= n) best = kv[1]; });
+  if (!best) best = spec.split(";")[0].split(":")[1];
+  var xy = best.split(","); return "translate(" + xy[0] + "px," + xy[1] + "px)" + (xy[2] ? " scale(" + xy[2] + ")" : "");
+ }
+ function inr(spec, n){
+  if (!spec) return false;
+  return spec.split(",").some(function(p){
+   p = p.trim(); if (!p) return false;
+   if (p.indexOf("-") >= 0){ var a = p.split("-"); return n >= +a[0] && n <= (a[1] === "" ? 999 : +a[1]); }
+   return n === +p;
+  });
+ }
+ var cache = {};
+ function snap(i){
+  if (cache[i]) return cache[i];
+  var c = svg.cloneNode(true); c.removeAttribute("id"); c.removeAttribute("role"); c.removeAttribute("aria-labelledby");
+  c.setAttribute("aria-hidden", "true");
+  var cs = c.querySelectorAll(".scene");
+  Array.prototype.forEach.call(cs, function(s, k){ if (k !== i) s.parentNode.removeChild(s); });
+  var s = cs[i]; s.classList.add("cur"); s.classList.add("notr");
+  var els = s.querySelectorAll(".st"), n = 1;
+  Array.prototype.forEach.call(els, function(e){ n = Math.max(n, +e.getAttribute("data-f") || 1); });
+  Array.prototype.forEach.call(els, function(el){
+   var f = +el.getAttribute("data-f"), t = +el.getAttribute("data-t"), on = n >= f && n <= t;
+   el.classList.toggle("on", on); el.classList.toggle("off", !on);
+   el.classList.remove("hl"); el.classList.toggle("dim", on && inr(el.getAttribute("data-dim"), n));
+   var p = el.getAttribute("data-pos"); if (p) el.style.transform = posAt(p, n);
+   var tr = el.getAttribute("data-trip");
+   if (tr){ var b = tr.split(">")[1].split(","); el.style.transform = "translate(" + b[0] + "px," + b[1] + "px)";
+    if (el.classList.contains("vanish")) el.style.opacity = "0"; }
+   if (el.hasAttribute("data-count")){
+    var tx = el.querySelector("text.cnt"), v = +el.getAttribute("data-count").split(">")[1];
+    if (tx) tx.textContent = Math.round(on ? v : +el.getAttribute("data-count").split(">")[0]).toLocaleString("it-IT") + (el.getAttribute("data-suf") || "");
+   }
+  });
+  Array.prototype.forEach.call(s.querySelectorAll("[data-on]"), function(el){
+   el.classList.toggle("is-on", inr(el.getAttribute("data-on"), n));
+  });
+  Array.prototype.forEach.call(c.querySelectorAll("[id]"), function(e){ if (e.tagName !== "marker" && e.tagName !== "clipPath" && !/^(linearGradient|radialGradient|filter|mask|pattern)$/.test(e.tagName)) e.removeAttribute("id"); });
+  return (cache[i] = c);
+ }
+ function title(i){
+  var d = nav && nav.querySelectorAll(".sdot")[i];
+  return d ? (d.title || "") : "";
+ }
+ function fill(b, i, pre){
+  b.innerHTML = "";
+  if (i < 0 || i >= N){ b.hidden = true; b.tabIndex = -1; return; }
+  b.hidden = false; b.tabIndex = 0;
+  var tv = document.createElement("span"); tv.className = "tv"; tv.appendChild(snap(i).cloneNode(true));
+  b.appendChild(tv); b.title = pre + (i + 1) + " · " + title(i);
+  b.setAttribute("aria-label", "Vai alla scena " + (i + 1) + ": " + title(i));
+  b.onclick = function(){ location.hash = "#" + (i + 1) + ".1"; };
+ }
+ var last = 0;
+ function upd(){
+  var c = parseInt(snum.textContent, 10); if (!c || c === last) return; last = c;
+  fill(tp, c - 2, "‹ "); fill(tn, c, "› ");
+ }
+ new MutationObserver(upd).observe(snum, {childList: true, characterData: true, subtree: true});
+ upd();
+}catch(e){}})();</script>
+<!--LINK-MAPPA--><a href="https://federicovolpe.github.io/rh342-slide/Mappa/rhel-troubleshooting-mappa-lezione1.html#s=rlog" target="_top" title="Vai alla sezione di questa slide nella mappa del corso" style="position:fixed;right:0;bottom:0;z-index:2147483647;padding:7px 14px 7px 12px;background:rgba(15,23,42,.88);color:#fff;font:600 13px/1.2 system-ui,sans-serif;text-decoration:none;border-top-left-radius:10px;border-top:1px solid #38bdf8;border-left:1px solid #38bdf8">🗺 Mappa del corso ›</a><!--/LINK-MAPPA--></body></html>

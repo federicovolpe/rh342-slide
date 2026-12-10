@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Risolvere problemi di cifratura dello storage</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#14171B; --stage:#181B20; --card:#1F2329; --code:#101317; --line:#3A3D42;
+  --fg:#ECEFF3; --fg2:#C9CDD3; --grey:#A9AEB5;
+  --red:#EE0000; --green:#5BC25B; --amber:#F2A33A; --blue:#4DA3FF; --redt:#FF5C5C;
+  --sans:"Red Hat Text","Red Hat Display","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Source Code Pro","SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.4}
+.wrap{max-width:1180px;margin:0 auto;
+  padding-block:14px 18px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));}
+.kicker{display:flex;align-items:center;gap:10px;color:var(--grey);font-size:14px;letter-spacing:.02em}
+.kicker .dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
+h1{margin:4px 0 10px;font-size:clamp(20px,3.2vw,30px);font-weight:700;line-height:1.2;min-height:1.2em}
+h1 .n{color:var(--red);margin-right:.35em}
+.stage{background:var(--stage);border:1px solid var(--line);border-radius:16px;padding:6px;overflow:hidden}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--sans)}
+svg .mono{font-family:var(--mono)}
+.cap{margin:12px auto 6px;text-align:center;font-size:clamp(16px,2.3vw,22px);font-weight:600;min-height:1.5em;
+  transition:opacity .35s ease}
+.cap.fade{opacity:0}
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;margin-top:6px}
+.btn{font:inherit;font-size:15px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:8px 14px;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--grey)}
+.btn:focus-visible,.sdot:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.steps{display:flex;gap:6px;align-items:center}
+.steps i{display:block;width:22px;height:6px;border-radius:3px;background:var(--line);transition:background .3s}
+.steps i.done{background:var(--grey)}
+.steps i.cur{background:var(--red)}
+.scenes{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.sdot{font:inherit;font-size:14px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);
+  background:var(--card);color:var(--grey);cursor:pointer}
+.sdot[aria-current="step"]{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+footer{margin-top:14px;text-align:center;color:var(--grey);font-size:12.5px}
+kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+
+/* ---- motore dei passi ---- */
+.scene{display:none}
+.scene.cur{display:inline}
+.st{transition:opacity .55s ease, transform .8s cubic-bezier(.4,0,.2,1), filter .4s}
+.st.dim{opacity:.25}
+.st.off{opacity:0;pointer-events:none}
+.ar:not(.dsh) .ln{stroke-dasharray:1;stroke-dashoffset:0;transition:stroke-dashoffset .8s ease}
+.ar.off:not(.dsh) .ln{stroke-dashoffset:1}
+.ar .hd{transition:opacity .3s ease .55s}
+.ar.off .hd{opacity:0;transition-delay:0s}
+.ar.dsh.on .ln{animation:march 1s linear infinite}
+.pk{transition:opacity .3s ease, transform 1.1s cubic-bezier(.45,0,.25,1)}
+.hl{filter:drop-shadow(0 0 9px rgba(242,163,58,.7))}
+.hl > .frame{stroke:var(--amber);stroke-width:3.5;animation:pulse 1.1s ease-in-out 3}
+.hl image[data-i="ricarica"]{transform-box:fill-box;transform-origin:center;animation:spin 1.1s linear 2}
+.track{fill:#3A3D42;stroke:var(--line);transition:fill .5s ease}
+.track.is-on{fill:var(--green)}
+.knob{fill:#fff}
+.notr .st,.notr .st *{transition:none!important}
+@keyframes pulse{50%{stroke-opacity:.35}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes march{to{stroke-dashoffset:-28}}
+@media (prefers-reduced-motion: reduce){
+  .st,.st *,.cap{transition:none!important;animation:none!important}
+}
+@media (max-width:520px){
+  .btn{padding:7px 10px;font-size:14px}
+  .steps i{width:14px}
+  .hint{display:none}
+}
+.rot{display:none;margin:8px 0 0;text-align:center;color:var(--amber);font-size:13px}
+@media (max-width:520px) and (orientation:portrait){.rot{display:block}.stage{padding:2px}}
+/*vita-schemi*/
+@keyframes vbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes vflow{to{stroke-dashoffset:var(--vper)}}
+.scene.cur .st.on image.ic{animation:vbob 4.4s ease-in-out infinite}
+.scene.cur .st.on image.ic:nth-of-type(2n){animation-duration:5.2s;animation-delay:-1.7s}
+.scene.cur .st.on image.ic:nth-of-type(3n){animation-duration:3.9s;animation-delay:-.8s}
+.hl > .frame{animation:pulse 1.8s ease-in-out infinite}
+.flow{opacity:0;transition:opacity .5s ease 1s;pointer-events:none}
+.ar.on .flow{opacity:.9;animation:vflow 1.6s linear infinite}
+@media (prefers-reduced-motion: reduce){.scene.cur .st.on image.ic,.hl > .frame,.ar.on .flow{animation:none!important}.flow{display:none}}
+/*miniature-schemi*/
+#auto,footer{display:none!important}
+.wrap{max-width:none;padding-block:8px 8px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+h1{margin:2px 0 6px}
+.stage{padding:4px}
+.stage svg{width:min(100%,max(560px,calc((100vh - 255px) * 1.852)));margin:0 auto}
+.cap{margin:6px auto 2px;min-height:1.3em}
+.ctrl{margin-top:2px;gap:6px 14px}
+.scenes{margin-top:6px}
+.sdot{width:30px;height:30px}
+.ctrl{align-items:center}
+.thumb{font:inherit;background:none;border:0;padding:0;cursor:pointer;opacity:.7;transition:opacity .2s;width:clamp(110px,9vw,150px);flex:none}
+.thumb:hover,.thumb:focus-visible{opacity:1}
+.thumb:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:10px}
+.thumb[hidden]{display:block!important;visibility:hidden}
+.thumb .tv{display:block;background:var(--stage);border:1px solid var(--line);border-radius:8px;padding:2px;overflow:hidden}
+.thumb svg{display:block;width:100%;height:auto;pointer-events:none}
+.thumb svg *{animation:none!important;transition:none!important}
+.ctrl .tp{order:-2}.ctrl .tn{order:2}
+@media (max-width:700px){.ctrl .tp{order:5}.ctrl .tn{order:6}.thumb{width:40vw}}
+/*evidenzia-comandi*/
+.cm-bin{fill:#C792EA!important;font-weight:700}
+.cm-sub{fill:#7EE787!important;font-weight:700}
+.cm-opt{fill:#4DC4FF!important}
+.cm-arg{fill:#FFD479!important}
+.cm-dim{fill:#7D838C!important}
+</style>
+
+</head><body>
+<main class="wrap">
+  <div class="kicker"><span class="dot"></span>RH342 · 5.4 · Problemi di cifratura dello storage</div>
+  <h1 id="title"><span class="n" id="snum">1</span><span id="stitle"></span></h1>
+  <div class="stage">
+    <svg id="svg" viewBox="0 0 1000 540" role="img" aria-labelledby="title cap">
+<g class="scene" data-scene="1"><g class="st " data-f="1" data-t="1"><rect class="frame" x="60" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="163.1" y="114" width="53.8" height="70"/><text x="190" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">/dev/vdb</text><text x="190" y="232" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cifrato (LUKS2)</text></g><g class="st " data-f="1" data-t="1" data-delay="0.5"><rect class="frame" x="400" y="100" width="200" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="key" x="465" y="114" width="70" height="70"/><text x="500" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">password</text><text x="500" y="232" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cambiata male</text></g><g class="st " data-f="1" data-t="1" data-delay="1.2"><g><animate attributeName="opacity" values="1;0.2;1" dur="0.9s" repeatCount="indefinite"/><circle cx="580" cy="120" r="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M569.7,109.7 L590.3,130.3 M590.3,109.7 L569.7,130.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g></g><g class="st " data-f="1" data-t="1" data-delay="1.4"><rect class="frame" x="650" y="170" width="300" height="60" rx="30" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="800" y="205.4" font-size="15" fill="#FFB3B3" text-anchor="middle" font-weight="700">né vecchia né nuova</text></g><g class="st " data-f="2" data-t="2"><rect class="frame" x="330" y="100" width="340" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="lockc" x="474.4" y="114" width="51.2" height="70"/><text x="500" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">LUKS2</text><text x="500" y="233" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">formato predefinito</text></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="0s" repeatCount="indefinite" calcMode="linear" path="M240,330 L480,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CFE4FF" text-anchor="middle" font-weight="700">blocco</text></g></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="0.3s" repeatCount="indefinite" calcMode="linear" path="M560,330 L800,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CDEBCD" text-anchor="middle" font-weight="700">cifrato</text></g></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="0.7s" repeatCount="indefinite" calcMode="linear" path="M280,330 L520,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CFE4FF" text-anchor="middle" font-weight="700">blocco</text></g></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="1s" repeatCount="indefinite" calcMode="linear" path="M600,330 L840,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CDEBCD" text-anchor="middle" font-weight="700">cifrato</text></g></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="1.4s" repeatCount="indefinite" calcMode="linear" path="M320,330 L560,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CFE4FF" text-anchor="middle" font-weight="700">blocco</text></g></g><g class="st " data-f="2" data-t="2"><g><animateMotion dur="2.2s" begin="1.7s" repeatCount="indefinite" calcMode="linear" path="M640,330 L880,330"/><rect class="frame" x="-45" y="-15" width="90" height="30" rx="15" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="0" y="4" font-size="11" fill="#CDEBCD" text-anchor="middle" font-weight="700">cifrato</text></g></g><g class="st " data-f="3" data-t="3"><rect class="frame" x="40" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="143.1" y="114" width="53.8" height="70"/><text x="170" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">/dev/vdb</text><text x="170" y="232" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cifrato</text></g><g class="st " data-f="3" data-t="3" data-delay="0.5"><rect class="frame" x="360" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="459.6" y="114" width="60.8" height="70"/><text x="490" y="209" font-size="15" fill="var(--fg)" text-anchor="middle" font-weight="700">/etc/crypttab</text><text x="490" y="226" font-size="9" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">example-device /dev/vdb none</text></g><g class="st " data-f="3" data-t="3" data-delay="1"><rect class="frame" x="680" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="key" x="775" y="114" width="70" height="70"/><text x="810" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">chiave</text><text x="810" y="230" font-size="10" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">none = password al boot</text></g><g class="st pk vanish" data-f="3" data-t="3" data-delay="1.2" data-trip="305,195>355,195"><rect class="" x="-37" y="-15" width="74.1" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">decifra</text></g><g class="st " data-f="4" data-t="4"><rect class="frame" x="40" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="143.1" y="114" width="53.8" height="70"/><text x="170" y="205" font-size="11" fill="var(--fg)" text-anchor="middle" font-weight="700">/dev/mapper/example-device</text><text x="170" y="224" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">decifrato</text></g><g class="st " data-f="4" data-t="4" data-delay="0.5"><rect class="frame" x="360" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="459.6" y="114" width="60.8" height="70"/><text x="490" y="209" font-size="15" fill="var(--fg)" text-anchor="middle" font-weight="700">/etc/fstab</text><text x="490" y="226" font-size="9" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">/dev/mapper/example-device</text></g><g class="st " data-f="4" data-t="4" data-delay="1"><rect class="frame" x="680" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="782.9" y="114" width="54.2" height="70"/><text x="810" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">/secret</text><text x="810" y="232" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">montato</text></g><g class="st pk vanish" data-f="4" data-t="4" data-delay="1.0" data-trip="305,195>355,195"><rect class="" x="-29.6" y="-15" width="59.2" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">mount</text></g><g class="st pk vanish" data-f="4" data-t="4" data-delay="1.6" data-trip="625,195>675,195"><rect class="" x="-29.6" y="-15" width="59.2" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">mount</text></g><g class="st " data-f="5" data-t="5" data-delay="0.3"><rect class="frame" x="60" y="110" width="380" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="219.6" y="124" width="60.8" height="70"/><text x="250" y="222" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">1 · crypttab</text><text x="250" y="243" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">se e come decifrare</text></g><g class="st " data-f="5" data-t="5" data-delay="1.1"><rect class="frame" x="540" y="110" width="380" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="699.6" y="124" width="60.8" height="70"/><text x="730" y="222" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">2 · fstab</text><text x="730" y="243" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">dove montare</text></g><g class="st ar" data-f="5" data-t="5" data-delay="1.2"><path class="ln" d="M445,200 L522,200" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="535,200 522,192 522,208" fill="var(--blue)"/></g></g>
+<g class="scene" data-scene="2"><g class="st " data-f="2" data-t="2"><rect class="frame" x="40" y="100" width="280" height="170" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="153.9" y="114" width="52.1" height="60"/><text x="180" y="202" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">crypttab</text><text x="180" y="223" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">campo 2 · campo 3</text></g><g class="st " data-f="2" data-t="2" data-delay="0.4"><g><animate attributeName="opacity" values="1;0.5;1" dur="1.3s" repeatCount="indefinite"/><rect class="frame" x="400" y="100" width="280" height="170" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="516.9" y="114" width="46.1" height="60"/><text x="540" y="202" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">/dev/vdb</text><text x="540" y="222" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">non si decifra</text></g></g><g class="st " data-f="2" data-t="2" data-delay="0.8"><circle cx="660" cy="120" r="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M649.7,109.7 L670.3,130.3 M670.3,109.7 L649.7,130.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g><g class="st ar" data-f="2" data-t="2" data-delay="0.3"><path class="ln" d="M325,185 L382,185" pathLength="1" fill="none" stroke="var(--blue)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="395,185 382,177 382,193" fill="var(--blue)"/></g><g class="st pk vanish" data-f="2" data-t="2" data-delay="0.6" data-trip="325,185>395,185"><rect class="" x="-57.5" y="-15" width="115" height="30" rx="15" fill="var(--blue)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="10" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">cryptsetup open</text></g><g class="st " data-f="3" data-t="3"><rect class="frame" x="40" y="100" width="280" height="170" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="153.9" y="114" width="52.1" height="60"/><text x="180" y="202" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">crypttab</text><text x="180" y="223" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">example-device</text></g><g class="st " data-f="3" data-t="3" data-delay="0.4"><rect class="frame" x="400" y="100" width="280" height="170" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="513.9" y="114" width="52.1" height="60"/><text x="540" y="202" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">fstab</text><text x="540" y="221" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">/dev/mapper/altro-nome</text></g><g class="st " data-f="3" data-t="3" data-delay="1"><g><animate attributeName="opacity" values="1;0.2;1" dur="0.9s" repeatCount="indefinite"/><circle cx="540" cy="290" r="24" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M528.7,278.7 L551.3,301.3 M551.3,278.7 L528.7,301.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g></g><g class="st " data-f="3" data-t="3" data-delay="0.8"><rect class="" x="40" y="320" width="920" height="64" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="3" data-t="3" data-delay="1.0"><text x="54" y="347" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># dmsetup ls --target crypt</text></g><g class="st " data-f="3" data-t="3" data-delay="1.4"><text x="54" y="368" font-size="14" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">example-device   (253:2)</text></g><g class="st " data-f="4" data-t="4" data-delay="0.2"><rect class="frame" x="55" y="118" width="130" height="44" rx="22" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="120" y="144.7" font-size="13" fill="#CDEBCD" text-anchor="middle" font-weight="700">slot 0</text></g><g class="st " data-f="4" data-t="4" data-delay="0.4"><rect class="frame" x="205" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="270" y="144.7" font-size="13" fill="#CFE4FF" text-anchor="middle" font-weight="700">slot 1</text></g><g class="st " data-f="4" data-t="4" data-delay="0.6000000000000001"><rect class="frame" x="355" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="420" y="144.7" font-size="13" fill="#CFE4FF" text-anchor="middle" font-weight="700">slot 2</text></g><g class="st " data-f="4" data-t="4" data-delay="0.8"><rect class="frame" x="505" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="570" y="144.7" font-size="13" fill="#CFE4FF" text-anchor="middle" font-weight="700">slot 3</text></g><g class="st " data-f="4" data-t="4" data-delay="1.0"><rect class="frame" x="655" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="720" y="144.7" font-size="13" fill="#CFE4FF" text-anchor="middle" font-weight="700">slot 4</text></g><g class="st " data-f="4" data-t="4" data-delay="1.2"><rect class="frame" x="805" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="870" y="144.7" font-size="13" fill="#CFE4FF" text-anchor="middle" font-weight="700">slot 5</text></g><g class="st " data-f="4" data-t="4" data-delay="1"><g><animateMotion dur="3s" begin="0s" repeatCount="indefinite" calcMode="linear" path="M120,210 L270,210 L120,210"/><image class="ic" data-i="key" x="-22" y="-22" width="44" height="44"/></g></g><g class="st " data-f="4" data-t="4" data-delay="1.4"><rect class="frame" x="150" y="265" width="700" height="50" rx="25" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="295.4" font-size="15" fill="#CDEBCD" text-anchor="middle" font-weight="700">un’altra chiave può reimpostare quella persa</text></g><g class="st " data-f="4" data-t="4" data-delay="0.4"><rect class="" x="40" y="360" width="920" height="41.5" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="4" data-t="4" data-delay="0.6000000000000001"><text x="54" y="385.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># cryptsetup luksDump /dev/vdb</text></g><g class="st " data-f="5" data-t="5"><rect class="frame" x="55" y="118" width="130" height="44" rx="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="120" y="144.7" font-size="13" fill="#FFB3B3" text-anchor="middle" font-weight="700">slot 0</text></g><g class="st " data-f="5" data-t="5" data-delay="0.1"><rect class="frame" x="205" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="270" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">libero</text></g><g class="st " data-f="5" data-t="5" data-delay="0.2"><rect class="frame" x="355" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="420" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">libero</text></g><g class="st " data-f="5" data-t="5" data-delay="0.30000000000000004"><rect class="frame" x="505" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="570" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">libero</text></g><g class="st " data-f="5" data-t="5" data-delay="0.4"><rect class="frame" x="655" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="720" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">libero</text></g><g class="st " data-f="5" data-t="5" data-delay="0.5"><rect class="frame" x="805" y="118" width="130" height="44" rx="22" fill="#14304A" stroke="var(--blue)" stroke-width="2"/><text x="870" y="144.3" font-size="12" fill="#CFE4FF" text-anchor="middle" font-weight="700">libero</text></g><g class="st " data-f="5" data-t="5" data-delay="1"><g><animate attributeName="opacity" values="1;0.2;1" dur="0.9s" repeatCount="indefinite"/><circle cx="500" cy="260" r="30" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M485.9,245.9 L514.1,274.1 M514.1,245.9 L485.9,274.1" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g></g><g class="st " data-f="5" data-t="5" data-delay="1.2"><text x="500" y="340" font-size="16" fill="var(--redt)" text-anchor="middle" font-weight="600">password sconosciuta, nessun backup dell'header: dati irraggiungibili</text></g><g class="st " data-f="6" data-t="6" data-delay="0.2"><rect class="frame" x="40" y="110" width="280" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="lockc" x="154.4" y="124" width="51.2" height="70"/><text x="180" y="218" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">header corrotto</text><text x="180" y="237" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">ripristino da backup</text></g><g class="st " data-f="6" data-t="6" data-delay="0.6000000000000001"><rect class="frame" x="360" y="110" width="280" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="469.6" y="124" width="60.8" height="70"/><text x="500" y="218" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">/proc/crypto</text><text x="500" y="237" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">cifrari mancanti</text></g><g class="st " data-f="6" data-t="6" data-delay="1.0"><rect class="frame" x="680" y="110" width="280" height="180" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="cfg" x="789.6" y="124" width="60.8" height="70"/><text x="820" y="218" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">fstab: nome sbagliato</text><text x="820" y="237" font-size="11" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">serve /dev/mapper/&lt;nome&gt;</text></g></g>
+<g class="scene" data-scene="3"><g class="st " data-f="1" data-t="1"><rect class="frame" x="60" y="100" width="280" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="lockc" x="174.4" y="114" width="51.2" height="70"/><text x="200" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">header LUKS</text><text x="200" y="233" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">sul disco</text></g><g class="st " data-f="1" data-t="1" data-delay="0.5"><rect class="frame" x="660" y="100" width="280" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="772.9" y="114" width="54.2" height="70"/><text x="800" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">file di backup</text><text x="800" y="233" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">al sicuro</text></g><g class="st ar" data-f="1" data-t="1" data-delay="0.3"><path class="ln" d="M345,195 L642,195" pathLength="1" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="655,195 642,187 642,203" fill="var(--green)"/></g><g class="st pk vanish" data-f="1" data-t="1" data-delay="0.8" data-trip="345,195>655,195"><rect class="" x="-70.5" y="-15" width="141" height="30" rx="15" fill="var(--green)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">luksHeaderBackup</text></g><g class="st " data-f="2" data-t="2"><rect class="frame" x="60" y="100" width="280" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="lockc" x="174.4" y="114" width="51.2" height="70"/><text x="200" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">header attuale</text><text x="200" y="232" font-size="12" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">forse corrotto</text></g><g class="st " data-f="2" data-t="2" data-delay="0.5"><rect class="frame" x="660" y="100" width="280" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="772.9" y="114" width="54.2" height="70"/><text x="800" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">copia di sicurezza</text></g><g class="st ar" data-f="2" data-t="2" data-delay="0.3"><path class="ln" d="M345,195 L642,195" pathLength="1" fill="none" stroke="var(--amber)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="655,195 642,187 642,203" fill="var(--amber)"/></g><g class="st pk vanish" data-f="2" data-t="2" data-delay="0.8" data-trip="345,195>655,195"><rect class="" x="-59.4" y="-15" width="118.7" height="30" rx="15" fill="var(--amber)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">prima salvalo</text></g><g class="st " data-f="2" data-t="2" data-delay="1.5"><g><animate attributeName="opacity" values="1;0.2;1" dur="1.2s" repeatCount="indefinite"/><rect class="frame" x="250" y="317" width="500" height="46" rx="23" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="500" y="345.4" font-size="15" fill="#FFB3B3" text-anchor="middle" font-weight="700">ripristinare è distruttivo</text></g></g><g class="st " data-f="3" data-t="3" data-delay="0.2"><rect class="frame" x="40" y="100" width="170" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="105.6" y="114" width="38.8" height="50"/><text x="125" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">backup 1</text></g><g class="st " data-f="3" data-t="3" data-delay="0.5"><rect class="frame" x="230" y="100" width="170" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="295.6" y="114" width="38.8" height="50"/><text x="315" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">backup 2</text></g><g class="st " data-f="3" data-t="3" data-delay="0.8"><rect class="frame" x="420" y="100" width="170" height="140" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="485.6" y="114" width="38.8" height="50"/><text x="505" y="188" font-size="14" fill="var(--fg)" text-anchor="middle" font-weight="700">backup 3</text></g><g class="st " data-f="3" data-t="3"><g><animateMotion dur="6s" begin="0s" repeatCount="indefinite" calcMode="linear" path="M125,300 L315,300 L505,300 L125,300"/><image class="ic" data-i="lente" x="-25" y="-25" width="50" height="50"/></g></g><g class="st " data-f="3" data-t="3" data-delay="0.6"><rect class="frame" x="650" y="100" width="300" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="773.1" y="114" width="53.8" height="70"/><text x="800" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">disco</text><text x="800" y="233" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">intatto</text></g><g class="st " data-f="3" data-t="3" data-delay="1.4"><rect class="frame" x="200" y="357" width="600" height="46" rx="23" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="500" y="385" font-size="14" fill="#CDEBCD" text-anchor="middle" font-weight="700">luksOpen --header &lt;file&gt;: si prova senza toccare il disco</text></g><g class="st " data-f="4" data-t="4"><rect class="frame" x="60" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="doc" x="162.9" y="114" width="54.2" height="70"/><text x="190" y="212" font-size="18" fill="var(--fg)" text-anchor="middle" font-weight="700">backup valido</text></g><g class="st " data-f="4" data-t="4" data-delay="0.5"><rect class="frame" x="400" y="100" width="200" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="lockc" x="474.4" y="114" width="51.2" height="70"/><text x="500" y="214" font-size="20" fill="var(--fg)" text-anchor="middle" font-weight="700">YES</text><text x="500" y="235" font-size="13" fill="var(--grey)" text-anchor="middle" font-weight="500" class="mono" xml:space="preserve">maiuscolo</text></g><g class="st " data-f="4" data-t="4" data-delay="1"><rect class="frame" x="680" y="100" width="260" height="190" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><image class="ic" data-i="hd" x="783.1" y="114" width="53.8" height="70"/><text x="810" y="207" font-size="13" fill="var(--fg)" text-anchor="middle" font-weight="700">header ripristinato</text></g><g class="st ar" data-f="4" data-t="4" data-delay="0.3"><path class="ln" d="M325,195 L382,195" pathLength="1" fill="none" stroke="var(--amber)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="395,195 382,187 382,203" fill="var(--amber)"/></g><g class="st pk vanish" data-f="4" data-t="4" data-delay="1" data-trip="325,195>395,195"><rect class="" x="-37" y="-15" width="74.1" height="30" rx="15" fill="var(--amber)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">restore</text></g><g class="st ar" data-f="4" data-t="4" data-delay="0.3"><path class="ln" d="M605,195 L662,195" pathLength="1" fill="none" stroke="var(--amber)" stroke-width="3.5" stroke-linecap="round"/><polygon class="hd" points="675,195 662,187 662,203" fill="var(--amber)"/></g><g class="st pk vanish" data-f="4" data-t="4" data-delay="1.7" data-trip="605,195>675,195"><rect class="" x="-37" y="-15" width="74.1" height="30" rx="15" fill="var(--amber)" stroke="none" stroke-width="2"/><text x="0" y="5" font-size="12" fill="#14171B" text-anchor="middle" font-weight="700" class="mono" xml:space="preserve">restore</text></g><g class="st " data-f="4" data-t="4" data-delay="1.6"><rect class="frame" x="65" y="338" width="170" height="44" rx="22" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="150" y="364.7" font-size="13" fill="#CDEBCD" text-anchor="middle" font-weight="700">slot 0</text></g><g class="st " data-f="4" data-t="4" data-delay="1.8"><rect class="frame" x="265" y="338" width="170" height="44" rx="22" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="350" y="364.7" font-size="13" fill="#CDEBCD" text-anchor="middle" font-weight="700">slot 1</text></g><g class="st " data-f="4" data-t="4" data-delay="2.0"><rect class="frame" x="465" y="338" width="170" height="44" rx="22" fill="#17291A" stroke="var(--green)" stroke-width="2"/><text x="550" y="364.7" font-size="13" fill="#CDEBCD" text-anchor="middle" font-weight="700">slot 2</text></g><g class="st " data-f="4" data-t="4" data-delay="2.2"><rect class="frame" x="665" y="338" width="170" height="44" rx="22" fill="#2B1A1C" stroke="var(--red)" stroke-width="2"/><text x="750" y="364.7" font-size="13" fill="#FFB3B3" text-anchor="middle" font-weight="700">slot 3</text></g><g class="st " data-f="4" data-t="4" data-delay="2.6"><text x="500" y="430" font-size="15" fill="var(--redt)" text-anchor="middle" font-weight="600">la password aggiunta dopo il backup (slot 3) è persa</text></g><g class="st " data-f="5" data-t="5" data-delay="0"><rect class="" x="40" y="100" width="920" height="100" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="5" data-t="5" data-delay="0.2"><text x="54" y="125.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">$ grep -E "example|secret" /etc/fstab /etc/crypttab</text></g><g class="st " data-f="5" data-t="5" data-delay="0.7"><text x="54" y="145" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># dmsetup ls --target crypt</text></g><g class="st " data-f="5" data-t="5" data-delay="1.2"><text x="54" y="164.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># cryptsetup luksOpen /dev/vdb example-device      # password vecchia, poi nuova</text></g><g class="st " data-f="5" data-t="5" data-delay="1.7"><text x="54" y="184" font-size="13" fill="#FF8A8A" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">No key available with this passphrase.</text></g><g class="st " data-f="5" data-t="5" data-delay="2"><g><animate attributeName="opacity" values="1;0.2;1" dur="0.9s" repeatCount="indefinite"/><circle cx="900" cy="330" r="24" fill="#2B1A1C" stroke="var(--red)" stroke-width="2.5"/><path d="M888.7,318.7 L911.3,341.3 M911.3,318.7 L888.7,341.3" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round"/></g></g><g class="st " data-f="6" data-t="6" data-delay="0"><rect class="" x="40" y="100" width="920" height="100" rx="12" fill="var(--code)" stroke="var(--line)" stroke-width="1.5"/></g><g class="st " data-f="6" data-t="6" data-delay="0.2"><text x="54" y="125.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># cryptsetup luksDump /dev/vdb      # un solo keyslot</text></g><g class="st " data-f="6" data-t="6" data-delay="0.7"><text x="54" y="145" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># cryptsetup luksHeaderBackup /dev/vdb --header-backup-file corrotto.img</text></g><g class="st " data-f="6" data-t="6" data-delay="1.2"><text x="54" y="164.5" font-size="13" fill="#ECEFF3" text-anchor="start" font-weight="600" class="mono" xml:space="preserve"># cryptsetup luksHeaderRestore /dev/vdb --header-backup-file backup.img</text></g><g class="st " data-f="6" data-t="6" data-delay="1.7"><text x="54" y="184" font-size="13" fill="#8FE08F" text-anchor="start" font-weight="600" class="mono" xml:space="preserve">Device /dev/vdb header restored · mount /secret</text></g><g class="st " data-f="6" data-t="6" data-delay="2.2"><circle cx="900" cy="330" r="24" fill="#17291A" stroke="var(--green)" stroke-width="2.5"/><path d="M888,330.5 L897.1,340.1 L912.5,320.4" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+</svg>
+  </div>
+  <p class="rot">↻ gira il telefono in orizzontale per vedere meglio lo schema</p>
+  <p class="cap" id="cap" aria-live="polite"></p>
+  <div class="ctrl">
+    <button class="btn" id="prev" type="button" aria-label="Passo precedente">◀ Indietro</button>
+    <div class="steps" id="steps" aria-hidden="true"></div>
+    <button class="btn primary" id="next" type="button" aria-label="Passo successivo">Avanti ▶</button>
+    <button class="btn" id="auto" type="button" aria-pressed="true">Pausa</button>
+  </div>
+  <nav class="scenes" id="scenes" aria-label="Scene"></nav>
+  <footer>RH342 · cap. 5 · 5.4 (appunti Lezione 2). Scenario ripreso dagli appunti: un collega cambia la password di un volume cifrato in manutenzione, sbaglia, e né la vecchia né la nuova funzionano. Valori d'esempio: dispositivo /dev/vdb, nome mappato example-device, mount /secret. Nessun errore rilevato negli appunti.
+    <span class="hint"> · <kbd>←</kbd> <kbd>→</kbd> per i passi</span></footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var META = [{"title": "LUKS, crypttab e fstab", "caps": ["Password cambiata male: i dati sono sul disco ma irraggiungibili senza la chiave giusta; un backup dell'header LUKS fa la differenza", "LUKS è la specifica di cifratura dei dispositivi a blocco; in RHEL 8 il formato predefinito è LUKS2", "Al boot /etc/crypttab dice quali dispositivi decifrare: nome, dispositivo cifrato, file di chiave (none = password chiesta)", "Poi /etc/fstab dice dove montare il dispositivo già decifrato in /dev/mapper/<nome>", "Prima crypttab (se e come decifrare), poi fstab (dove montare): un errore in uno o nell'altro dà sintomi diversi"]}, {"title": "Diagnosi dei fallimenti", "caps": ["Se il montaggio automatico fallisce: prima i file di configurazione, poi decifratura e mount a mano; cause: configurazione o password/chiave", "Decifratura fallita: campo 2 (dispositivo) e campo 3 (key file) di crypttab", "Decifratura riuscita ma mount fallito: il campo 1 di crypttab deve coincidere col nome in fstab (dmsetup ls --target crypt)", "Passphrase persa: LUKS2 ha 32 keyslot; cryptsetup luksDump li mostra: un'altra chiave può reimpostare quella persa", "Un solo keyslot occupato e password sconosciuta, senza backup dell'header: i dati restano irraggiungibili", "Header corrotto: ripristino da backup valido; cifrari o hash mancanti nel kernel: /proc/crypto. Errore comune: in fstab il nome del dispositivo cifrato invece del decifrato"]}, {"title": "Backup dell'header ed esercizio", "caps": ["Backup dell'header come routine e prima di ogni operazione: cryptsetup luksHeaderBackup … --header-backup-file", "Prima di ripristinare si salva comunque l'header attuale, anche se sembra corrotto: il ripristino è distruttivo", "Con più backup si prova quale è giusto senza toccare il disco: cryptsetup luksOpen … --header <file>", "luksHeaderRestore (conferma YES maiuscolo) distrugge tutti i keyslot attuali: le password aggiunte dopo il backup sono perse", "Esercizio: volume cifrato che non si apre dopo il cambio password; si controllano fstab, crypttab, dmsetup, poi decifratura con entrambe le password", "luksDump conferma che non ci sono altri keyslot: resta il ripristino dell'header, dopo aver salvato quello corrotto"]}];
+  var ICONS = {"doc": "data:image/png;base64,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", "hd": "data:image/png;base64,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", "lente": "data:image/png;base64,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", "lockc": "data:image/png;base64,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", "cfg": "data:image/png;base64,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", "key": "data:image/png;base64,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"};
+  var RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var svg = document.getElementById("svg");
+  Array.prototype.forEach.call(svg.querySelectorAll("image[data-i]"), function(im){
+    var u = ICONS[im.getAttribute("data-i")];
+    if (u) { im.setAttribute("href", u); }
+  });
+  var scenes = Array.prototype.slice.call(svg.querySelectorAll(".scene"));
+  var N = scenes.length;
+  var sc = 1, st = 1, auto = false, timer = null;
+
+  function inr(spec, n){
+    if (!spec) return false;
+    return spec.split(",").some(function(p){
+      p = p.trim(); if (!p) return false;
+      if (p.indexOf("-") >= 0){
+        var a = p.split("-"); var lo = +a[0]; var hi = a[1] === "" ? 999 : +a[1];
+        return n >= lo && n <= hi;
+      }
+      return n === +p;
+    });
+  }
+  function posAt(spec, n){
+    var best = null;
+    spec.split(";").forEach(function(p){
+      var kv = p.split(":"); if (+kv[0] <= n) best = kv[1];
+    });
+    if (!best) best = spec.split(";")[0].split(":")[1];
+    var xy = best.split(","); return "translate(" + xy[0] + "px," + xy[1] + "px)";
+  }
+  function trip(el){
+    var parts = el.getAttribute("data-trip").split(">");
+    var a = parts[0].split(","), b = parts[1].split(",");
+    var ta = "translate(" + a[0] + "px," + a[1] + "px)", tb = "translate(" + b[0] + "px," + b[1] + "px)";
+    if (RM){ el.style.transform = tb; return; }
+    var d = el.getAttribute("data-delay") || "0";
+    el.style.transition = "none"; el.style.transform = ta;
+    void el.getBoundingClientRect();
+    el.style.transition = ""; el.style.transitionDelay = d + "s";
+    el.style.transform = tb;
+    if (el.classList.contains("vanish")) el._vt = setTimeout(function(){ el.style.opacity = "0"; }, (1.15 + (+d)) * 1000);
+  }
+  function count(el, run, on){
+    var ab = el.getAttribute("data-count").split(">"), a = +ab[0], b = +ab[1];
+    var tx = el.querySelector("text.cnt"), suf = el.getAttribute("data-suf") || "";
+    function show(v){ tx.textContent = Math.round(v).toLocaleString("it-IT") + suf; }
+    if (el._ct) { clearInterval(el._ct); el._ct = null; }
+    if (!run || RM) { show(on ? b : a); return; }
+    var t0 = null, d = (+(el.getAttribute("data-delay") || 0)) * 1000, dur = 1800;
+    show(a);
+    var start = Date.now() + d;
+    el._ct = setInterval(function(){
+      var k = (Date.now() - start) / dur; if (k < 0) return;
+      if (k >= 1) { show(b); clearInterval(el._ct); el._ct = null; return; }
+      show(a + (b - a) * (1 - Math.pow(1 - k, 3)));
+    }, 40);
+  }
+  function apply(n, prevN){
+    var s = scenes[sc - 1];
+    Array.prototype.forEach.call(s.querySelectorAll(".st"), function(el){
+      var f = +el.getAttribute("data-f"), t = +el.getAttribute("data-t");
+      if (el._vt) { clearTimeout(el._vt); el._vt = null; }
+      if (el.classList.contains("vanish")) el.style.opacity = "";
+      var on = n >= f && n <= t;
+      var was = el.classList.contains("on");
+      el.classList.toggle("on", on); el.classList.toggle("off", !on);
+      var d = el.getAttribute("data-delay");
+      el.style.transitionDelay = (on && d && !was) ? d + "s" : "0s";
+      el.classList.toggle("hl", on && inr(el.getAttribute("data-hl"), n));
+      el.classList.toggle("dim", on && inr(el.getAttribute("data-dim"), n));
+      var p = el.getAttribute("data-pos");
+      if (p) el.style.transform = posAt(p, n);
+      if (el.hasAttribute("data-count")) count(el, on && n === f && n !== prevN, on);
+      if (el.hasAttribute("data-trip")){
+        if (on && n === f && n !== prevN) trip(el);
+        else if (!on) { /* resta nascosto */ }
+      }
+    });
+    Array.prototype.forEach.call(s.querySelectorAll("[data-on]"), function(el){
+      el.classList.toggle("is-on", inr(el.getAttribute("data-on"), n));
+    });
+  }
+  function nsteps(i){ return META[i - 1].caps.length; }
+  var capEl = document.getElementById("cap");
+  function setCap(txt){
+    if (RM){ capEl.textContent = txt; return; }
+    capEl.classList.add("fade");
+    setTimeout(function(){ capEl.textContent = txt; capEl.classList.remove("fade"); }, 180);
+  }
+  function ui(){
+    document.getElementById("snum").textContent = sc;
+    document.getElementById("stitle").textContent = META[sc - 1].title;
+    setCap(META[sc - 1].caps[st - 1]);
+    var sh = document.getElementById("steps"); sh.innerHTML = "";
+    for (var i = 1; i <= nsteps(sc); i++){
+      var b = document.createElement("i");
+      if (i < st) b.className = "done"; else if (i === st) b.className = "cur";
+      sh.appendChild(b);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".sdot"), function(b, i){
+      if (i + 1 === sc) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    });
+    var ab = document.getElementById("auto");
+    ab.textContent = auto ? "Pausa" : "▶ Auto";
+    ab.setAttribute("aria-pressed", auto ? "true" : "false");
+    try { history.replaceState(null, "", "#" + sc + "." + st); } catch(e) {}
+  }
+  function go(newSc, newSt){
+    var changed = newSc !== sc || !scenes[newSc - 1].classList.contains("cur");
+    var prevSt = changed ? 0 : st;
+    sc = newSc; st = newSt;
+    if (changed){
+      scenes.forEach(function(s, i){ s.classList.toggle("cur", i === sc - 1); });
+      var s = scenes[sc - 1];
+      s.classList.add("notr"); apply(0, -1);
+      void s.getBoundingClientRect();
+      s.classList.remove("notr");
+      // posizioni iniziali senza animazione
+      apply(st, 0);
+    } else {
+      apply(st, prevSt);
+    }
+    ui(); schedule();
+  }
+  function next(){
+    if (st < nsteps(sc)) go(sc, st + 1);
+    else if (sc < N) go(sc + 1, 1);
+    else { auto = false; ui(); schedule(); }
+  }
+  function prev(){
+    if (st > 1) go(sc, st - 1);
+    else if (sc > 1) go(sc - 1, nsteps(sc - 1));
+  }
+  function schedule(){
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!auto) return;
+    var last = st === nsteps(sc);
+    timer = setTimeout(next, last ? 4600 : 3400);
+  }
+  function stopAuto(){ auto = false; }
+  document.getElementById("next").addEventListener("click", function(){ stopAuto(); next(); });
+  document.getElementById("prev").addEventListener("click", function(){ stopAuto(); prev(); });
+  document.getElementById("auto").addEventListener("click", function(){
+    auto = !auto;
+    if (auto && sc === N && st === nsteps(N)) { go(1, 1); return; }
+    ui(); schedule();
+  });
+  var nav = document.getElementById("scenes");
+  META.forEach(function(m, i){
+    var b = document.createElement("button");
+    b.className = "sdot"; b.type = "button"; b.textContent = i + 1;
+    b.setAttribute("aria-label", "Scena " + (i + 1) + ": " + m.title);
+    b.title = m.title;
+    b.addEventListener("click", function(){ stopAuto(); go(i + 1, 1); });
+    nav.appendChild(b);
+  });
+  document.addEventListener("keydown", function(ev){
+    if (ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
+    if (ev.key === "ArrowRight" || ev.key === "PageDown"){ ev.preventDefault(); stopAuto(); next(); }
+    else if (ev.key === "ArrowLeft" || ev.key === "PageUp"){ ev.preventDefault(); stopAuto(); prev(); }
+    else if (ev.key === "Home"){ stopAuto(); go(1, 1); }
+  });
+  function fromHash(){
+    var m = /^#(\d+)(?:\.(\d+))?$/.exec(location.hash || "");
+    if (!m) return null;
+    var s = Math.min(Math.max(+m[1], 1), N);
+    var p = m[2] ? Math.min(Math.max(+m[2], 1), nsteps(s)) : 1;
+    return { s: s, p: p, explicit: !!m[2] };
+  }
+  var h = fromHash();
+  if (h && h.explicit) auto = false;
+  go(h ? h.s : 1, h ? h.p : 1);
+  window.addEventListener("hashchange", function(){
+    var x = fromHash(); if (!x) return;
+    if (x.s === sc && x.p === st) return;
+    stopAuto(); go(x.s, x.p);
+  });
+})();
+</script>
+
+<script>/*vita-schemi-js*/(function(){try{
+ if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+ var P = document.querySelectorAll("#svg .ar:not(.dsh) path.ln");
+ Array.prototype.forEach.call(P, function(p){
+  var L = p.getTotalLength(); if (!(L > 24)) return;
+  var c = p.cloneNode(false); c.setAttribute("class","flow"); c.removeAttribute("pathLength");
+  var gap = 30, dot = 0.1;
+  c.setAttribute("stroke","#fff"); c.setAttribute("stroke-width","5.5"); c.setAttribute("stroke-linecap","round");
+  c.setAttribute("stroke-dasharray", dot + " " + gap);
+  c.style.setProperty("--vper", "-" + (gap + dot) + "px");
+  p.parentNode.insertBefore(c, p.nextSibling);
+ });
+}catch(e){}})();</script>
+<script>/*miniature-schemi-js*/(function(){try{
+ var svg = document.getElementById("svg"), stage = document.querySelector(".stage");
+ var snum = document.getElementById("snum"), nav = document.getElementById("scenes");
+ if (!svg || !stage || !snum) return;
+ var scenes = Array.prototype.slice.call(svg.querySelectorAll(".scene")), N = scenes.length;
+ var ctrl = document.querySelector(".ctrl"); if (!ctrl) return;
+ function mk(cls){ var b = document.createElement("button"); b.type = "button"; b.className = "thumb " + cls; return b; }
+ var tp = mk("tp"), tn = mk("tn");
+ ctrl.insertBefore(tp, ctrl.firstChild); ctrl.appendChild(tn);
+ function posAt(spec, n){
+  var best = null;
+  spec.split(";").forEach(function(p){ var kv = p.split(":"); if (+kv[0] <= n) best = kv[1]; });
+  if (!best) best = spec.split(";")[0].split(":")[1];
+  var xy = best.split(","); return "translate(" + xy[0] + "px," + xy[1] + "px)" + (xy[2] ? " scale(" + xy[2] + ")" : "");
+ }
+ function inr(spec, n){
+  if (!spec) return false;
+  return spec.split(",").some(function(p){
+   p = p.trim(); if (!p) return false;
+   if (p.indexOf("-") >= 0){ var a = p.split("-"); return n >= +a[0] && n <= (a[1] === "" ? 999 : +a[1]); }
+   return n === +p;
+  });
+ }
+ var cache = {};
+ function snap(i){
+  if (cache[i]) return cache[i];
+  var c = svg.cloneNode(true); c.removeAttribute("id"); c.removeAttribute("role"); c.removeAttribute("aria-labelledby");
+  c.setAttribute("aria-hidden", "true");
+  var cs = c.querySelectorAll(".scene");
+  Array.prototype.forEach.call(cs, function(s, k){ if (k !== i) s.parentNode.removeChild(s); });
+  var s = cs[i]; s.classList.add("cur"); s.classList.add("notr");
+  var els = s.querySelectorAll(".st"), n = 1;
+  Array.prototype.forEach.call(els, function(e){ n = Math.max(n, +e.getAttribute("data-f") || 1); });
+  Array.prototype.forEach.call(els, function(el){
+   var f = +el.getAttribute("data-f"), t = +el.getAttribute("data-t"), on = n >= f && n <= t;
+   el.classList.toggle("on", on); el.classList.toggle("off", !on);
+   el.classList.remove("hl"); el.classList.toggle("dim", on && inr(el.getAttribute("data-dim"), n));
+   var p = el.getAttribute("data-pos"); if (p) el.style.transform = posAt(p, n);
+   var tr = el.getAttribute("data-trip");
+   if (tr){ var b = tr.split(">")[1].split(","); el.style.transform = "translate(" + b[0] + "px," + b[1] + "px)";
+    if (el.classList.contains("vanish")) el.style.opacity = "0"; }
+   if (el.hasAttribute("data-count")){
+    var tx = el.querySelector("text.cnt"), v = +el.getAttribute("data-count").split(">")[1];
+    if (tx) tx.textContent = Math.round(on ? v : +el.getAttribute("data-count").split(">")[0]).toLocaleString("it-IT") + (el.getAttribute("data-suf") || "");
+   }
+  });
+  Array.prototype.forEach.call(s.querySelectorAll("[data-on]"), function(el){
+   el.classList.toggle("is-on", inr(el.getAttribute("data-on"), n));
+  });
+  Array.prototype.forEach.call(c.querySelectorAll("[id]"), function(e){ if (e.tagName !== "marker" && e.tagName !== "clipPath" && !/^(linearGradient|radialGradient|filter|mask|pattern)$/.test(e.tagName)) e.removeAttribute("id"); });
+  return (cache[i] = c);
+ }
+ function title(i){
+  var d = nav && nav.querySelectorAll(".sdot")[i];
+  return d ? (d.title || "") : "";
+ }
+ function fill(b, i, pre){
+  b.innerHTML = "";
+  if (i < 0 || i >= N){ b.hidden = true; b.tabIndex = -1; return; }
+  b.hidden = false; b.tabIndex = 0;
+  var tv = document.createElement("span"); tv.className = "tv"; tv.appendChild(snap(i).cloneNode(true));
+  b.appendChild(tv); b.title = pre + (i + 1) + " · " + title(i);
+  b.setAttribute("aria-label", "Vai alla scena " + (i + 1) + ": " + title(i));
+  b.onclick = function(){ location.hash = "#" + (i + 1) + ".1"; };
+ }
+ var last = 0;
+ function upd(){
+  var c = parseInt(snum.textContent, 10); if (!c || c === last) return; last = c;
+  fill(tp, c - 2, "‹ "); fill(tn, c, "› ");
+ }
+ new MutationObserver(upd).observe(snum, {childList: true, characterData: true, subtree: true});
+ upd();
+}catch(e){}})();</script>
+<!--LINK-MAPPA--><a href="https://federicovolpe.github.io/rh342-slide/Mappa/rhel-troubleshooting-mappa-lezione2.html#s=luks" target="_top" title="Vai alla sezione di questa slide nella mappa del corso" style="position:fixed;right:0;bottom:0;z-index:2147483647;padding:7px 14px 7px 12px;background:rgba(15,23,42,.88);color:#fff;font:600 13px/1.2 system-ui,sans-serif;text-decoration:none;border-top-left-radius:10px;border-top:1px solid #38bdf8;border-left:1px solid #38bdf8">🗺 Mappa del corso ›</a><!--/LINK-MAPPA--></body></html>
